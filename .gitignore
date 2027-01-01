@@ -1,0 +1,8 @@
+# Never commit personalized configuration, credentials or exported inventories.
+config.json
+rclone.conf
+*.csv
+*.log
+*.tmp
+sync.lock
+*.pext
