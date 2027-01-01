@@ -39,8 +39,10 @@ function Export-SyncCsv {
 function Resolve-SyncRclone {
     param([string]$Executable)
     if ([string]::IsNullOrWhiteSpace($Executable)) { throw 'RclonePath is empty.' }
-    $command = Get-Command -Name $Executable -CommandType Application -ErrorAction Stop |
-        Select-Object -First 1
+    try {
+        $command = Get-Command -Name $Executable -CommandType Application -ErrorAction Stop |
+            Select-Object -First 1
+    } catch { throw 'RclonePath executable not found; configure a valid rclone.exe path.' }
     if ([IO.Path]::GetExtension($command.Source) -ine '.exe') {
         throw 'RclonePath must resolve to an executable (.exe).'
     }
@@ -56,8 +58,30 @@ function ConvertTo-SyncArgument {
     return '"' + $escaped + '"'
 }
 
+function Get-SyncTransferStatus {
+    param([string]$Diagnostics)
+    # rclone's JSON statistics are cumulative and the final record reports
+    # completed transfers. Never persist or return the raw diagnostic stream.
+    $lastCount = $null
+    foreach ($line in ($Diagnostics -split '\r?\n')) {
+        if (-not $line.Trim()) { continue }
+        try { $record = ConvertFrom-Json -InputObject $line -ErrorAction Stop }
+        catch { continue }
+        if ($null -ne $record.stats -and
+            $null -ne $record.stats.PSObject.Properties['transfers']) {
+            $number = $record.stats.transfers
+            if ($number -is [int] -or $number -is [long]) {
+                if ($number -ge 0) { $lastCount = $number }
+            }
+        }
+    }
+    if ($null -eq $lastCount) { return 'UNKNOWN' }
+    if ($lastCount -eq 0) { return 'UNCHANGED' }
+    return 'TRANSFERRED'
+}
+
 function Invoke-SyncRclone {
-    param([string]$Executable, [string[]]$Arguments, [int]$TimeoutSeconds = 45)
+    param([string]$Executable, [string[]]$Arguments, [int]$TimeoutSeconds = 45, [switch]$TransferStatus)
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = $Executable
     $allArgs = @($Arguments) + @('--retries','1','--low-level-retries','2','--contimeout','10s','--timeout','20s')
@@ -84,6 +108,7 @@ function Invoke-SyncRclone {
             # Do not log stdout/stderr: remote paths or diagnostic data can be private.
             throw ('rclone {0} failed (exit code {1}).' -f $Arguments[0], $process.ExitCode)
         }
+        if ($TransferStatus) { return (Get-SyncTransferStatus $stderr.Result) }
         return $stdout.Result
     } finally { $process.Dispose() }
 }
@@ -104,11 +129,12 @@ function Sync-Snapshot {
     $localHash = (Get-FileHash -LiteralPath $LocalPath -Algorithm MD5 -ErrorAction Stop).Hash
     # --checksum compares content rather than timestamp. A matching destination
     # is not re-uploaded; missing or changed destinations are repaired.
-    $null = Invoke-SyncRclone $Executable @('copyto','--checksum',$LocalPath,$RemotePath) $TimeoutSeconds
+    $outcome = Invoke-SyncRclone $Executable @('copyto','--checksum','--use-json-log','--stats-log-level','NOTICE','--log-level','NOTICE','--stats','1m',$LocalPath,$RemotePath) $TimeoutSeconds -TransferStatus
     $output = Invoke-SyncRclone $Executable @('md5sum',$RemotePath) $TimeoutSeconds
     $lines = @($output -split '\r?\n' | Where-Object { $_.Trim() })
     if ($lines.Count -ne 1 -or $lines[0] -notmatch '^([0-9a-fA-F]{32})\s+.+$') {
         throw 'Expected exactly one usable remote MD5 checksum.'
     }
     if ($Matches[1] -ine $localHash) { throw 'Remote MD5 mismatch.' }
+    return $outcome
 }
