@@ -1,7 +1,7 @@
 Id: PlayniteSync_3af82b7e-17bc-4ab1-896c-e099848194f6
 Name: Playnite Sync
 Author: Playnite Sync contributors
-Version: 0.1.0
+Version: 0.1.1
 Module: PlayniteSync.psm1
 Type: Script
 Links:
