@@ -1,0 +1,24 @@
+name: Windows PowerShell tests
+on:
+  push:
+    paths:
+      - 'extension/**'
+      - 'tests/**'
+      - '.github/workflows/test.yml'
+  pull_request:
+    paths:
+      - 'extension/**'
+      - 'tests/**'
+      - '.github/workflows/test.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          if ($PSVersionTable.PSVersion.Major -ne 5) { throw 'Expected Windows PowerShell 5.1' }
+          .\tests\Test-Sync.ps1
