@@ -2,7 +2,7 @@
 
 A local PowerShell script extension that keeps a private CSV game inventory in Google Drive using rclone. The project is independent of Playnite, Google and rclone.
 
-**Version 0.1.0 (initial preview):** review and test in Playnite before relying on automatic synchronization. No hosted backend, credentials, or example from a real game library are included.
+**Version 0.1.1:** fixes Playnite's script-host function visibility, adds actionable sanitized configuration errors, and reports actual rclone transfer status. No hosted backend, credentials, or example from a real game library are included.
 
 [Privacy policy](https://zarkdav.github.io/playnite-sync/privacy.html) · [Project website](https://zarkdav.github.io/playnite-sync/)
 
@@ -11,7 +11,7 @@ A local PowerShell script extension that keeps a private CSV game inventory in G
 - Runs after Playnite finishes updating its library integrations (including startup updates when enabled).
 - Manual sync and configuration-folder commands in the Extensions menu.
 - Stable UTF-8 CSV: Name, Source, GameId, PluginId, ReleaseDate, Added, Hidden. Includes hidden games and duplicate titles from different sources. ReleaseDate preserves year/month/day precision; Added uses ISO 8601.
-- Uses `rclone copyto --checksum`: identical content is not transferred; missing or changed remote files are repaired. Independently compares the resulting remote MD5 with the local MD5.
+- Uses `rclone copyto --checksum`: identical content is not transferred; missing or changed remote files are repaired. Independently compares the resulting remote MD5 with the local MD5. Reports `TRANSFERRED` or `UNCHANGED` from rclone's final JSON transfer statistics; if statistics are unavailable, reports verified content without guessing the transfer status.
 - Local config and a rotating log (no game titles, credentials, remote paths or raw rclone output). Refuses an empty library rather than overwriting an inventory.
 - Single synchronization at a time; no directory-wide sync or remote deletion.
 
@@ -37,6 +37,18 @@ Copy-Item -Path .\extension\* -Destination $target -Force
 
 For portable Playnite use the Extensions directory under the Playnite install directory instead. Start Playnite. Confirm Playnite Sync is enabled under Add-ons.
 
+### Upgrade an existing installation
+
+Close Playnite completely, then in the existing repository run:
+
+```powershell
+git pull --ff-only
+$target = Join-Path $env:APPDATA 'Playnite\Extensions\PlayniteSync'
+Copy-Item -LiteralPath .\extension\extension.yaml, .\extension\PlayniteSync.psm1, .\extension\SyncCore.ps1 -Destination $target -Force
+```
+
+This replaces only the three distributed extension files, not `config.json` or the extension data directory. Restart Playnite, run a manual sync, and look for the result in `sync.log`.
+
 ## Configure
 
 In Playnite's Extensions menu choose **Playnite Sync: Open configuration folder**. Open the generated `config.json` in a text editor. Set the destination to your existing named rclone remote and CSV path (example only):
@@ -60,7 +72,7 @@ The extension uses Playnite's `CurrentExtensionDataPath` for config.json, librar
 
 The two bounded rclone commands run synchronously in the script callback; Playnite can wait for them during a library refresh or manual sync, particularly during network errors. Each command has a 45-second default wall-clock timeout. If a timeout occurs, the last remote file may need verification; retry with the next sync. If the file contains fewer games than expected, check the integrations before relying on the export.
 
-No alerts are displayed for automatic sync failures; review sync.log. For rclone details, run the equivalent copyto and md5sum commands in a terminal privately. Never post credentials or raw logs in a public issue.
+No alerts are displayed for automatic sync failures; review sync.log. Configuration errors identify the invalid field or operation without printing its value. Raw exception messages and rclone diagnostic output are not logged. For rclone details, run the equivalent copyto and md5sum commands in a terminal privately. Never post credentials or raw logs in a public issue.
 
 Uninstall by closing Playnite and removing the extension directory. Delete the extension data folder and the Drive file separately if desired; revoke OAuth independently if no longer used.
 
@@ -73,7 +85,7 @@ powershell.exe -NoProfile -File .\tests\Test-Sync.ps1
 powershell.exe -NoProfile -File .\tests\Test-Sync.ps1 -Integration
 ```
 
-The first command tests CSV serialization, deterministic ordering, validation and script parsing. The second additionally exercises real rclone against an isolated temporary local backend, not Google Drive. The Playnite event hook and menu require an in-application smoke test.
+The first command tests CSV serialization, deterministic ordering, validation, script parsing, transfer-statistics interpretation, exported helper visibility, and sanitized configuration errors. The second additionally exercises real rclone against an isolated temporary local backend, not Google Drive. The Playnite event hook and menu require an in-application smoke test.
 
 ## SDK references
 
