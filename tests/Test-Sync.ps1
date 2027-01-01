@@ -43,6 +43,12 @@ try {
     Assert-Equal (ConvertTo-SyncArgument 'a b') '"a b"' 'Spaces'
     Assert-Equal (ConvertTo-SyncArgument 'a"b') '"a\"b"' 'Embedded quote'
 
+    # Synthetic rclone JSON records: periodic stats may precede the final record.
+    Assert-Equal (Get-SyncTransferStatus '{"stats":{"transfers":0}}') 'UNCHANGED' 'Zero transfers'
+    Assert-Equal (Get-SyncTransferStatus "{`"stats`":{`"transfers`":0}}\n{`"stats`":{`"transfers`":1}}".Replace('\n',"`n")) 'TRANSFERRED' 'Final transfer count'
+    Assert-Equal (Get-SyncTransferStatus '{"msg":"private example"}') 'UNKNOWN' 'Missing statistics'
+    Assert-Equal (Get-SyncTransferStatus '{"stats":{"transfers":"invalid"}}') 'UNKNOWN' 'Invalid statistics'
+
     if ($Integration) {
         # Isolated temporary local backend, no Google credentials or user data.
         $exe = Resolve-SyncRclone 'rclone.exe'
@@ -54,18 +60,18 @@ try {
         [Environment]::CurrentDirectory = $root
         try {
             $remote = $name + ':output/library.csv'
-            Sync-Snapshot $exe $a $remote
+            Assert-Equal (Sync-Snapshot $exe $a $remote) 'TRANSFERRED' 'Initial transfer status'
             $dest = Join-Path $root 'output/library.csv'
             Assert-Equal (Get-FileHash $dest).Hash (Get-FileHash $a).Hash 'First upload'
             $stamp = (Get-Item $dest).LastWriteTimeUtc
             Start-Sleep -Milliseconds 1100
-            Sync-Snapshot $exe $a $remote
+            Assert-Equal (Sync-Snapshot $exe $a $remote) 'UNCHANGED' 'Unchanged transfer status'
             Assert-Equal (Get-Item $dest).LastWriteTimeUtc $stamp 'Unchanged destination'
             Add-Content -LiteralPath $a -Value 'changed'
-            Sync-Snapshot $exe $a $remote
+            Assert-Equal (Sync-Snapshot $exe $a $remote) 'TRANSFERRED' 'Changed transfer status'
             Assert-Equal (Get-FileHash $dest).Hash (Get-FileHash $a).Hash 'Changed upload'
             Remove-Item -LiteralPath $dest
-            Sync-Snapshot $exe $a $remote
+            Assert-Equal (Sync-Snapshot $exe $a $remote) 'TRANSFERRED' 'Missing destination status'
             Assert-Equal (Get-FileHash $dest).Hash (Get-FileHash $a).Hash 'Missing destination repair'
         } finally {
             [Environment]::CurrentDirectory = $oldCwd
@@ -80,5 +86,28 @@ try {
         $null = [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors)
         if ($errors.Count) { throw ($errors | Out-String) }
     }
+    # Import the real Playnite module: helpers must be visible to the host.
+    $module = Import-Module (Join-Path (Split-Path $PSScriptRoot -Parent) 'extension/PlayniteSync.psm1') -Force -PassThru -DisableNameChecking
+    try {
+        foreach ($name in @('Get-SyncDataPath','Get-SyncConfig','Sync-Snapshot','Export-SyncCsv','Get-SyncTransferStatus','Format-SyncFailure','OnLibraryUpdated','GetMainMenuItems','Open-SyncConfiguration','Invoke-SyncMenu')) {
+            if (-not $module.ExportedFunctions.ContainsKey($name)) { throw "Missing module export: $name" }
+        }
+        $config = Get-SyncConfig $root
+        Assert-Equal $config.AutoSync $true 'Default configuration'
+        $configPath = Join-Path $root 'config.json'
+        Set-Content -LiteralPath $configPath -Value '{"RemotePath":"fixture:library.csv","RclonePath":"rclone.exe","AutoSync":"private-fixture","TimeoutSeconds":45}'
+        try { $null = Get-SyncConfig $root; throw 'Expected config error' }
+        catch {
+            $formatted = Format-SyncFailure 'configuration' $_
+            if ($formatted -notlike '*AutoSync must be a JSON boolean.*' -or $formatted -like '*private-fixture*') {
+                throw 'Configuration error was not correctly sanitized.'
+            }
+        }
+        try { throw 'private-fixture' }
+        catch {
+            $formatted = Format-SyncFailure 'configuration' $_
+            if ($formatted -like '*private-fixture*') { throw 'Unexpected exception was disclosed.' }
+        }
+    } finally { Remove-Module $module }
     'PASS: Playnite Sync tests'
 } finally { Remove-Item -LiteralPath $root -Recurse -Force }
