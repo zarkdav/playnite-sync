@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy | Playnite Sync</title>
+<style>body{font:17px/1.65 system-ui,sans-serif;color:#202b39;background:#f7f9fc;margin:0}main{max-width:760px;margin:64px auto;padding:0 24px}h1{font-size:2.4rem;line-height:1.15}h2{font-size:1.3rem;margin-top:2rem}a{color:#1454a0}code{overflow-wrap:anywhere}nav{border-bottom:1px solid #d5dce5;padding-bottom:16px}footer{margin-top:42px;border-top:1px solid #d5dce5;padding-top:16px;font-size:.9rem}</style>
+</head>
+<body><main>
+<nav><a href="./">Playnite Sync</a> · <a href="privacy.html" aria-current="page">Privacy policy</a> · <a href="https://github.com/zarkdav/playnite-sync">GitHub</a></nav>
+<h1>Privacy Policy</h1>
+<p>Effective January 1, 2027. Playnite Sync is a planned, locally operated PowerShell extension for Playnite. This policy describes its intended data handling and will be updated before release if its behavior changes.</p>
+<h2>Data accessed and purpose</h2>
+<p>The extension reads selected game-library metadata from the local Playnite database: game titles, acquisition sources, platform game identifiers, integration identifiers, release dates, dates added and hidden status. It exports these fields to CSV for personal game-inventory management, including identifying games already owned. It does not need game binaries, save files, payment data, contacts, messages or unrelated Google Drive files.</p>
+<h2>Google Drive and authorization</h2>
+<p>The user configures rclone on their own computer and authorizes it through Google OAuth. The intended scope is <code>https://www.googleapis.com/auth/drive.file</code>, which permits access to files created by or explicitly authorized for the OAuth application, rather than unrestricted access to the user's Drive. The extension uses rclone solely to create or update the designated private inventory file in the user's own Google Drive. It does not request the user's Google password, or use Google data for advertising, profiling, sale, or unrelated purposes.</p>
+<h2>Storage, security and disclosure</h2>
+<p>The CSV resides locally and in the user's Google Drive account. rclone handles OAuth credentials and tokens locally; they must not be added to public source code or shared with project maintainers. Transfers use Google's HTTPS API. Access is determined by the user's Drive sharing settings. The project does not operate a backend, receive the exported library, or share it with third parties. If the user independently grants another application or service access to the file, that access is governed by that service's permissions and privacy policy.</p>
+<h2>Retention and user control</h2>
+<p>The user controls the export and its retention. Subsequent synchronization is intended to replace the designated inventory file. The user can stop synchronization, remove the local CSV, delete the Drive copy (including its trash if desired), remove the rclone configuration, and revoke the application's Google authorization in their <a href="https://myaccount.google.com/connections">Google Account settings</a>. Revoking access does not automatically delete files already stored in Drive.</p>
+<h2>Public website and contact</h2>
+<p>This documentation site is hosted by GitHub Pages. It has no project-operated analytics, tracking scripts, forms, or authentication. GitHub may process technical access information according to its <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a>. Google processes Drive data under its <a href="https://policies.google.com/privacy">privacy policy</a>. Questions about this policy may be submitted through the <a href="https://github.com/zarkdav/playnite-sync/issues">project issue tracker</a>; do not include private library exports, credentials, or personal information in public issues.</p>
+<footer>Independent project; not affiliated with Playnite, Google, or rclone.</footer>
+</main></body>
+</html>
